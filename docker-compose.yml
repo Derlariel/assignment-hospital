@@ -1,0 +1,74 @@
+
+services:
+  nginx:
+    image: nginx:alpine
+    container_name: hospital_nginx
+    ports:
+      - "8080:80"
+    volumes:
+      - ./docker/nginx/conf.d:/etc/nginx/conf.d
+    depends_on:
+      - api
+    networks:
+      - hospital_network
+
+  api:
+    build: 
+      context: .
+      dockerfile: Dockerfile
+    container_name: hospital_api
+    ports:
+      - "8000:8000"
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=hospital_db
+      - DB_USER=postgres
+      - DB_PASSWORD=kpsax010747
+      - JWT_SECRET=C7448204253832C4863EA5FC8186A8D630DCCDDE469F3C25142E7365D0CCE425
+      - APP_PORT=8000
+      - HOSPITAL_A_API_URL=http://mock:9001/api/v1
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mock:
+        condition: service_started
+    networks:
+      - hospital_network
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: hospital_postgres
+    environment:
+      - POSTGRES_DB=hospital_db
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=kpsax010747
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./internal/database/migrations:/docker-entrypoint-initdb.d
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d hospital_db"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - hospital_network
+
+  mock:
+    build:
+      context: .
+      dockerfile: Dockerfile.mock
+    container_name: hospital-a-mock
+    ports:
+      - "9001:9001"
+    networks:
+      - hospital_network
+
+volumes:
+  postgres_data:
+
+networks:
+  hospital_network:
+    driver: bridge
